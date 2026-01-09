@@ -1,0 +1,27 @@
+# Core LangChain packages
+langchain>=0.3.0
+langchain-openai>=0.2.0
+langchain-community>=0.3.0
+langchain-core>=0.3.0
+langchain-text-splitters>=0.3.0
+
+# Vector store
+faiss-cpu>=1.7.4
+
+# Document processing
+pypdf>=4.0.0
+
+# Web search
+tavily-python>=0.3.0
+
+# Wikipedia
+wikipedia>=1.4.0
+
+# Environment variables
+python-dotenv>=1.0.0
+
+# UI
+gradio>=4.0.0
+
+# Utilities
+pickle5>=0.0.11;python_version<"3.8"
