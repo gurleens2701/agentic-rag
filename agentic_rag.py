@@ -179,6 +179,8 @@ class DocumentSearchTool:
         """Update the vectorstore when a new document is uploaded."""
         self.vectorstore = vectorstore
 
+    
+
 
 class PythonCalculatorTool:
     """Custom tool for mathematical calculations."""
@@ -236,6 +238,20 @@ class TextAnalysisTool:
             return f"Error analyzing text: {str(e)}"
 
 
+class SessionMemoryTool:
+    """Tool to search the interaction_history.pkl file."""
+    def __init__(self, memory_manager: MemoryManager):
+        self.mm = memory_manager
+
+    def get_first_question(self, query: str) -> str:
+        """Retrieves the very first interaction from the logs."""
+        history = self.mm.interaction_history
+        if not history:
+            return "This is our very first conversation!"
+        
+        first = history[0]
+        return f"The first thing you ever asked was: '{first.query}' on {first.timestamp}"
+
 # ═══════════════════════════════════════════════════════════════════
 # 🤖 Agentic RAG System
 # ═══════════════════════════════════════════════════════════════════
@@ -255,6 +271,9 @@ class AgenticRAG:
         self.embeddings = OpenAIEmbeddings()
         self.vectorstore: Optional[FAISS] = None
         self.document_metadata: Dict[str, Any] = {}
+        self.difficulty_level = "beginner"
+        
+        
         
         # Memory manager
         self.memory_manager = MemoryManager(memory_path)
@@ -263,6 +282,7 @@ class AgenticRAG:
         self.doc_search_tool = DocumentSearchTool()
         self.calculator_tool = PythonCalculatorTool()
         self.text_analysis_tool = TextAnalysisTool()
+        self.session_tool = SessionMemoryTool(self.memory_manager)
         
         # Conversation memory for agent
         self.agent_memory = ConversationBufferMemory(
@@ -296,6 +316,14 @@ class AgenticRAG:
         logger.info("🔧 Initializing agent...")
         
         tools = self._create_tools()
+
+        # Create a dynamic prefix based on state
+        prefix = (
+        f"You are a helpful tutor. CURRENT MODE: {self.difficulty_level.upper()}. "
+        f"If mode is BEGINNER, use simple language and analogies. "
+        f"If mode is EXPERT, use technical terms and deep logic. "
+        "Respond using the ReAct format (Thought/Action/Action Input/Observation)."
+    )   
         
         def handle_parsing_error(error) -> str:
             return (
@@ -304,6 +332,8 @@ class AgenticRAG:
                 "Action: [tool name]\n"
                 "Action Input: [input]\n"
             )
+        
+
         
         try:
             self.agent_executor = initialize_agent(
@@ -315,6 +345,7 @@ class AgenticRAG:
                 handle_parsing_errors=handle_parsing_error,
                 max_iterations=6,
                 early_stopping_method="generate",
+                agent_kwargs={"prefix": prefix},
                 return_intermediate_steps=True
             )
             logger.info(f"✅ Agent initialized with {len(tools)} tools")
@@ -324,6 +355,7 @@ class AgenticRAG:
     
     def _create_tools(self) -> List[Tool]:
         """Create all available tools for the agent."""
+        
         tools = []
         
         # 1. Direct Answer Tool
@@ -361,6 +393,13 @@ Input: Math expression (e.g., "25*4", "sqrt(16)")."""
 Use when: User asks to ANALYZE text.
 Input: The text to analyze."""
         ))
+
+        # Add it to the tools list
+        tools.append(Tool(
+        name="LogSearch",
+        func=self.session_tool.get_first_question,
+        description="Use this ONLY when the user asks about past conversations, previous sessions, or 'the first thing' they ever said."
+    ))
         
         # 5. Web Search Tool (Tavily)
         if TAVILY_AVAILABLE and os.getenv('TAVILY_API_KEY'):
@@ -388,6 +427,22 @@ Input: Search topic."""
         tools.append(wikipedia_tool)
         
         logger.info(f"📦 Created {len(tools)} tools: {[t.name for t in tools]}")
+
+        # 7. The Difficulty Tool
+        def change_mode(level: str) -> str:
+            # Update the state variable
+            self.difficulty_level = "expert" if "expert" in level.lower() else "beginner"
+            
+            # IMPORTANT: Re-run the initialization to update the prefix!
+            # self._initialize_agent() 
+            
+            return f"System updated: Now operating in {self.difficulty_level} mode."
+
+        tools.append(Tool(
+            name="SetDifficulty",
+            func=change_mode,
+            description="Use this when the user says 'I am an expert', 'Talk to me like a pro', or 'Explain simply'."
+        ))
         return tools
     
     def process_pdf(self, pdf_path: str) -> Dict[str, Any]:
@@ -491,6 +546,8 @@ Input: Search topic."""
                 "response": f"❌ Error: {str(e)}",
                 "metadata": {"error": str(e)}
             }
+        
+    
     
     def add_feedback(self, conversation_id: int, feedback: str):
         """Add user feedback to a conversation."""

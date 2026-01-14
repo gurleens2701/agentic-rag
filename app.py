@@ -196,6 +196,7 @@ def create_ui():
             | **TextAnalysis** | Analyze text |
             | **WebSearch** | Current events (requires Tavily API) |
             | **Wikipedia** | Factual information |
+            | **LogSearch** | NEW: Search through past conversations |
             
             ### Example Questions
             
